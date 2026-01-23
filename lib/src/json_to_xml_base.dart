@@ -34,7 +34,7 @@ String jsonToXml(
 
     tagContent = objIsEmpty(tagContent) ? DEFAULTS.EMPTY_STR : tagContent;
     final bool hasChidTags = checkChildTags(tagContent, attrKey, contentKey);
-    final bool effectiveSelfClosing = selfClosing && [null, ''].contains(tagContent);
+    final bool effectiveSelfClosing = selfClosing && !hasTagContent(tagContent, attrKey);
 
     // to avoid tag creation
     if (!makeTag || [attrKey, contentKey].contains(key)) {

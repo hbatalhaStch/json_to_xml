@@ -41,6 +41,19 @@ void main() {
 
       expect(xml, equals('<?xml version="1.0"?><root/>'));
     });
+
+    test('should handle self-closing tag', () {
+      final json = {
+        "root": {
+          "header": {
+            "@": {"year": 2026, "month": "01", "value": "204"},
+          },
+        },
+      };
+      final xml = jsonToXml(json);
+
+      expect(xml, equals('<?xml version="1.0"?><root><header year="2026" month="01" value="204"/></root>'));
+    });
   });
 
   group('Arrays', () {

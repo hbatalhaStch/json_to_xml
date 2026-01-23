@@ -120,3 +120,10 @@ String setDeclaration(DeclarationData? decAttrs, SetEntities? setEntities, [bool
 
   return '<?xml${setAttributes(attrs, setEntities)}?>${makeBeautiful(DEFAULTS.NEW_LINE, DEFAULTS.LEVEL_INIT, enableBeautify)}';
 }
+
+bool hasTagContent(dynamic data, String attrKey) {
+  if (isObj(data)) {
+    return (data as Map).keys.any((key) => key != attrKey);
+  }
+  return data != null;
+}
