@@ -1,5 +1,4 @@
 import 'package:json_to_xml/json_to_xml.dart';
-import 'package:json_to_xml/src/models.dart';
 import 'package:test/test.dart';
 
 void main() {
@@ -40,7 +39,7 @@ void main() {
       final json = {'root': {}};
       final xml = jsonToXml(json);
 
-      expect(xml, contains('<?xml version="1.0"?><root>null</root>'));
+      expect(xml, equals('<?xml version="1.0"?><root/>'));
     });
   });
 
@@ -71,17 +70,6 @@ void main() {
 
       expect(xml, contains('<name>John</name>'));
       expect(xml, contains('<name>Jane</name>'));
-    });
-
-    test('should handle root-level array', () {
-      final json = [
-        {'name': 'Item1'},
-        {'name': 'Item2'},
-      ];
-      final xml = jsonToXml(json);
-
-      expect(xml, contains('<name>Item1</name>'));
-      expect(xml, contains('<name>Item2</name>'));
     });
   });
 
@@ -254,7 +242,7 @@ void main() {
       final json = {'root': null};
       final xml = jsonToXml(json);
 
-      expect(xml, contains('<root>null</root>'));
+      expect(xml, equals('<?xml version="1.0"?><root/>'));
     });
 
     test('should handle boolean values', () {

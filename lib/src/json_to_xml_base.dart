@@ -1,140 +1,113 @@
-library;
-
-import 'dart:core';
-
 import 'package:json_to_xml/src/constants.dart';
 import 'package:json_to_xml/src/models.dart';
 import 'package:json_to_xml/src/utils.dart';
 
 String jsonToXml(
-  dynamic jsonData, {
-  bool? beautify,
+  Map<String, dynamic> jsonData, {
+  bool beautify = false,
+  bool selfClosing = true,
   InputData? entityMap,
   String attrKey = DEFAULTS.ATTR_KEY,
   String contentKey = DEFAULTS.CONTENT_KEY,
   DeclarationData? declaration,
   TypeHandler? typeHandler,
 }) {
-  final setEntities = createEntityHandler({
-    ...DEFAULTS.ENTITY_MAP,
-    ...(entityMap ?? {}),
-  });
+  final setEntities = createEntityHandler(
+    isObj(entityMap) ? entityMap! : DEFAULTS.ENTITY_MAP,
+  );
 
-  String xmlString = setDeclaration(declaration, setEntities, beauti: beautify ?? false);
+  String xmlString = setDeclaration(declaration, setEntities, beautify);
 
   void generateXmlString(String key, dynamic data, int level) {
-    dynamic encodeXMLCharacters(dynamic input) {
-      if (input is! String) {
-        return input;
-      }
+    final tagAttr = isObj(data) ? (data?[attrKey] ?? DEFAULTS.EMPTY_OBJ) : DEFAULTS.EMPTY_OBJ;
+    dynamic contentData = keyExists(data, contentKey) ? data[contentKey] : data;
+    contentData = isFunc(contentData) ? contentData() : contentData;
 
-      const Map<String, String> xmlSpecialChars = {
-        '&': '&amp;',
-        '<': '&lt;',
-        '>': '&gt;',
-        '"': '&quot;',
-        "'": '&apos;',
-      };
+    bool makeTag = DEFAULTS.MAKE_TAG;
+    dynamic tagContent = contentData;
 
-      return input.replaceAllMapped(
-        RegExp(
-          r'[&<>"'
-          "']",
-        ),
-        (match) => xmlSpecialChars[match.group(0)] ?? match.group(0)!,
-      );
+    if (isFunc(typeHandler)) {
+      final result = typeHandler!(contentData);
+      makeTag = result[0];
+      tagContent = result[1];
     }
 
-    // Handles an array of tags
-    if (isArr(data)) {
-      for (var d in (data as List)) {
-        generateXmlString(key, d, level);
-      }
+    tagContent = objIsEmpty(tagContent) ? DEFAULTS.EMPTY_STR : tagContent;
+    final bool hasChidTags = checkChildTags(tagContent, attrKey, contentKey);
+    final bool effectiveSelfClosing = selfClosing && [null, ''].contains(tagContent);
+
+    // to avoid tag creation
+    if (!makeTag || [attrKey, contentKey].contains(key)) {
       return;
     }
 
-    if (typeHandler != null) {
-      final result = typeHandler(data);
-      final bool tag = result[0] as bool;
-      final filteredData = result[1];
+    // opening/selfClosing tag
+    if (!isArr(tagContent)) {
+      xmlString += key.isNotEmpty
+          ? createTag(
+              TAGS.OPENING,
+              TagProps(
+                attributes: tagAttr,
+                level: level,
+                name: key,
+                setEntities: setEntities,
+                beautify: beautify,
+                selfClosing: effectiveSelfClosing,
+                hasChidTags: hasChidTags,
+                content: tagContent,
+              ),
+            )
+          : DEFAULTS.EMPTY_STR;
 
-      // to avoid tag creation
-      if (!tag || [attrKey, contentKey].contains(key)) {
-        return;
-      }
-
-      data = filteredData;
-    } else {
-      if ([attrKey, contentKey].contains(key)) {
+      if (effectiveSelfClosing) {
         return;
       }
     }
 
-    final attributes = (data is Map) ? (data[attrKey] ?? {}) : {};
-
-    // creates opening tag
-    if (key.isNotEmpty) {
-      final tagProps = TagProps(
-        name: key,
-        attributes: attributes,
-        level: level,
-        hasChidTags: false, // placeholder
-        content: null, // placeholder
-        setEntities: setEntities,
-        beautify: beautify ?? false,
-      );
-      xmlString += createTag[TAGS.OPENING]!(tagProps);
-    }
-
-    final bool hasChildTags = checkChildTags(data, attrKey, contentKey);
-    final content = encodeXMLCharacters(data != null && isObj(data) ? (data as Map)[contentKey] : data);
-    final bool contentIsNested = isObj(content) && (content as Map).keys.isNotEmpty;
-
-    if (hasChildTags) {
-      xmlString += makeBeautiful(DEFAULTS.NEW_LINE, enable: beautify ?? false);
-      // Generate child tags recursively
-      for (var k in (data).keys) {
-        generateXmlString(k.toString(), data[k], level + 1);
-      }
-    } else {
-      // Content value
-      if (contentIsNested) {
-        generateXmlString('', content, level);
+    if (hasChidTags) {
+      // generate child tags recursively
+      if (isArr(tagContent)) {
+        for (var d in (tagContent as List)) {
+          generateXmlString(key, d, level);
+        }
       } else {
-        xmlString += setStringVal(content, false, setEntities);
+        xmlString += makeBeautiful(DEFAULTS.NEW_LINE, DEFAULTS.LEVEL_INIT, beautify);
+        for (var k in (tagContent as Map).keys) {
+          generateXmlString(k as String, tagContent[k], level + DEFAULTS.LEVEL_INCREMENT);
+        }
       }
+    } else {
+      xmlString += setStringVal(tagContent, false, setEntities);
     }
 
-    // Closing tag
-    if (key.isNotEmpty) {
-      final tagProps = TagProps(
-        name: key,
-        attributes: attributes,
-        level: level,
-        hasChidTags: hasChildTags || contentIsNested,
-        content: content,
-        setEntities: setEntities,
-        beautify: beautify ?? false,
-      );
-      xmlString += createTag[TAGS.CLOSING]!(tagProps);
+    // closing tag
+    if (!isArr(tagContent)) {
+      xmlString += key.isNotEmpty
+          ? createTag(
+              TAGS.CLOSING,
+              TagProps(
+                level: level,
+                hasChidTags: hasChidTags,
+                name: key,
+                setEntities: setEntities,
+                beautify: beautify,
+                selfClosing: effectiveSelfClosing,
+                attributes: tagAttr,
+                content: tagContent,
+              ),
+            )
+          : DEFAULTS.EMPTY_STR;
     }
   }
 
-  String parseToXml(dynamic data) {
-    // If the input data is JSON Array
-    if (isArr(data)) {
-      (data as List).asMap().forEach((i, d) {
-        generateXmlString(i.toString(), d, 0);
-      });
-    }
-    // If the input data is JSON Object
-    else if (data is Map) {
+  String parseToXML(Map<String, dynamic> data) {
+    if (isObj(data)) {
       for (var key in data.keys) {
-        generateXmlString(key.toString(), data[key], 0);
+        generateXmlString(key, data[key], DEFAULTS.LEVEL_INIT);
       }
     }
     return xmlString;
   }
 
-  return parseToXml(jsonData);
+  return parseToXML(jsonData);
 }

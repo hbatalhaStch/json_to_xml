@@ -1,12 +1,29 @@
 import 'package:json_to_xml/src/constants.dart';
 import 'package:json_to_xml/src/models.dart';
 
-bool isObj(dynamic v) => v is Map;
-bool isArr(dynamic v) => v is List;
-bool isStr(dynamic v) => v is String;
-bool isFunc(dynamic v) => v is Function;
+bool isObj(dynamic val) => val != null && val is Map;
 
-String makeBeautiful(String char, {int? level, bool enable = false}) {
+bool isFunc(dynamic val) => val is Function;
+
+bool isStr(dynamic val) => val is String;
+
+bool isArr(dynamic val) => val is List;
+
+bool isUndef(dynamic val) => val == null;
+
+bool keyExists(dynamic val, String key) => isObj(val) && val.containsKey(key);
+
+bool objIsEmpty(dynamic val) {
+  if (!isObj(val)) return false;
+
+  if (val is Map && val.isEmpty) return true;
+  if (val is List && val.isEmpty) return true;
+
+  return false;
+}
+
+String makeBeautiful(String char, [int level = 0, bool? enable]) {
+  enable = enable ?? DEFAULTS.BEAUTIFY;
   String str = char;
 
   if (!enable) {
@@ -15,103 +32,91 @@ String makeBeautiful(String char, {int? level, bool enable = false}) {
 
   if (char == DEFAULTS.SPACE) {
     str = DEFAULTS.EMPTY_STR;
-    if (level != null && level > 0) {
-      for (int i = 0; i < level; i++) {
+    if (level > 0) {
+      for (int i = DEFAULTS.LEVEL_INIT; i < level; i += DEFAULTS.LEVEL_INCREMENT) {
         str += char;
       }
     }
     return str;
   }
+
   return str;
 }
 
-String Function(String) createEntityHandler(InputData? entityMap) {
-  final RegExp? entityMapRegex = entityMap != null && entityMap.isNotEmpty
-      ? RegExp(entityMap.keys.join('|'), caseSensitive: false)
+SetEntities createEntityHandler(InputData entityMap) {
+  final entityMapData = entityMap;
+  final RegExp? entityMapRegex = entityMapData.isNotEmpty
+      ? RegExp(entityMapData.keys.join('|'), caseSensitive: false)
       : null;
 
   return (String str) {
     if (entityMapRegex == null) return str;
     return str.replaceAllMapped(entityMapRegex, (match) {
-      return entityMap?[match.group(0)] ?? DEFAULTS.EMPTY_STR;
+      return entityMapData[match.group(0)] ?? DEFAULTS.EMPTY_STR;
     });
   };
 }
 
 bool checkChildTags(dynamic data, String attrKey, String contentKey) {
-  return isObj(data) && data.keys.any((tagName) => ![attrKey, contentKey].contains(tagName));
+  if (isObj(data) && !isArr(data)) {
+    final dataKeys = (data as Map).keys.toList();
+    return dataKeys.isNotEmpty &&
+        (dataKeys.any((k) => k == contentKey && isObj(data[k])) ||
+            dataKeys.any((k) => ![attrKey, contentKey].contains(k)));
+  } else if (isArr(data)) {
+    return (data as List).isNotEmpty;
+  }
+  return false;
 }
 
-class CreateTag {
-  static String opening(TagProps tagProps) {
-    return '${makeBeautiful(DEFAULTS.SPACE, level: tagProps.level, enable: tagProps.beautify)}'
-        '<${tagProps.name}${setAttributes(tagProps.attributes, tagProps.setEntities)}>';
-  }
+String createTag(String tagType, TagProps tagProps) {
+  switch (tagType) {
+    case TAGS.OPENING:
+      return '${makeBeautiful(DEFAULTS.SPACE, tagProps.level, tagProps.beautify)}'
+          '<${tagProps.name}${setAttributes(tagProps.attributes, tagProps.setEntities)}'
+          '${!tagProps.selfClosing ? '>' : '/>${makeBeautiful(DEFAULTS.NEW_LINE, DEFAULTS.LEVEL_INIT, tagProps.beautify)}'}';
 
-  static String selfClosing(TagProps tagProps) {
-    return '${makeBeautiful(DEFAULTS.SPACE, level: tagProps.level, enable: tagProps.beautify)}'
-        '<${tagProps.name}${setAttributes(tagProps.attributes, tagProps.setEntities)}/>'
-        '${makeBeautiful(DEFAULTS.NEW_LINE, enable: tagProps.beautify)}';
-  }
+    case TAGS.CLOSING:
+      return '${tagProps.hasChidTags ? makeBeautiful(DEFAULTS.SPACE, tagProps.level, tagProps.beautify) : DEFAULTS.EMPTY_STR}'
+          '</${tagProps.name}>${makeBeautiful(DEFAULTS.NEW_LINE, DEFAULTS.LEVEL_INIT, tagProps.beautify)}';
 
-  static String closing(TagProps tagProps) {
-    return '${tagProps.hasChidTags ? makeBeautiful(DEFAULTS.SPACE, level: tagProps.level, enable: tagProps.beautify) : DEFAULTS.EMPTY_STR}'
-        '</${tagProps.name}>'
-        '${makeBeautiful(DEFAULTS.NEW_LINE, enable: tagProps.beautify)}';
+    default:
+      return DEFAULTS.EMPTY_STR;
   }
 }
 
-// Alternative approach using a Map if you prefer
-final Map<String, String Function(TagProps)> createTag = {
-  TAGS.OPENING: CreateTag.opening,
-  TAGS.SELF_CLOSING: CreateTag.selfClosing,
-  TAGS.CLOSING: CreateTag.closing,
-};
+String setStringVal(dynamic inputData, bool doubleQuotes, SetEntities? setEntities) {
+  dynamic v = isFunc(inputData) ? inputData() : inputData;
 
-String setStringVal(
-  dynamic inputData,
-  bool doubleQuotes,
-  String Function(String)? setEntities,
-) {
-  dynamic strVal = isFunc(inputData) ? inputData() : inputData;
-
-  if (isStr(strVal)) {
-    strVal = setEntities != null ? setEntities(strVal as String) : strVal;
+  if (isStr(v)) {
+    v = setEntities != null ? setEntities(v as String) : v;
   }
 
-  return doubleQuotes ? '"$strVal"' : '$strVal';
+  return doubleQuotes ? '"$v"' : '$v';
 }
 
-String setAttributes(
-  dynamic attributes,
-  String Function(String)? setEntities,
-) {
+String setAttributes(dynamic attributes, SetEntities? setEntities) {
   String str = DEFAULTS.EMPTY_STR;
 
   if (attributes != null && attributes is Map) {
-    attributes.forEach((key, value) {
-      str += ' $key=${setStringVal(value, true, setEntities)}';
-    });
+    for (var a in attributes.keys) {
+      str += ' $a=${setStringVal(attributes[a], DEFAULTS.DOUBLE_QUOTES, setEntities)}';
+    }
   }
 
   return str;
 }
 
-String setDeclaration(
-  DeclarationData? decAttrs,
-  String Function(String)? setEntities, {
-  bool beauti = false,
-}) {
-  final Map<String, dynamic> attrs = {
-    ...DEFAULTS.DECLARATION,
-    if (decAttrs != null) ...{
-      if (decAttrs.version != null) 'version': decAttrs.version,
-      if (decAttrs.standalone != null) 'standalone': decAttrs.standalone,
-      if (decAttrs.encoding != null) 'encoding': decAttrs.encoding,
-      ...decAttrs.additionalProperties,
-    },
-  };
+String setDeclaration(DeclarationData? decAttrs, SetEntities? setEntities, [bool? enableBeautify]) {
+  enableBeautify = enableBeautify ?? DEFAULTS.BEAUTIFY;
 
-  return '<?xml${setAttributes(attrs, setEntities)}?>'
-      '${makeBeautiful(DEFAULTS.NEW_LINE, enable: beauti)}';
+  final Map<String, dynamic> attrs = decAttrs != null
+      ? {
+          if (decAttrs.version != null) 'version': decAttrs.version,
+          if (decAttrs.standalone != null) 'standalone': decAttrs.standalone,
+          if (decAttrs.encoding != null) 'encoding': decAttrs.encoding,
+        }
+      : Map<String, dynamic>.from(DEFAULTS.DECLARATION);
+
+  return '<?xml${setAttributes(attrs, setEntities)}?>${makeBeautiful(DEFAULTS.NEW_LINE, DEFAULTS.LEVEL_INIT, enableBeautify)}';
 }

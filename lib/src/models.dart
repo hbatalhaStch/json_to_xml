@@ -1,35 +1,29 @@
-// Equivalent to InputData - a map with string keys and dynamic values
-typedef InputData = Map<String, dynamic>;
+typedef TypeHandler = dynamic Function(dynamic data);
 
-// DeclarationData class extending the concept of InputData
+typedef SetEntities = String Function(String data);
+
+typedef InputData = dynamic;
+
 class DeclarationData {
-  String? version; // "1.0" or "1.1"
-  String? standalone; // "yes" or "no"
-  String? encoding; // Various encoding options or any string
-
-  // Additional dynamic properties (equivalent to [key: string]: any)
-  Map<String, dynamic> additionalProperties = {};
+  String? version; // "1.0" | "1.1"
+  String? standalone; // "yes" | "no"
+  String? encoding; // UTF-8, UTF-16, etc.
 
   DeclarationData({
     this.version,
     this.standalone,
     this.encoding,
-    Map<String, dynamic>? additionalProperties,
-  }) : additionalProperties = additionalProperties ?? {};
-
-  // Helper method to access additional properties
-  dynamic operator [](String key) => additionalProperties[key];
-  void operator []=(String key, dynamic value) => additionalProperties[key] = value;
+  });
 }
 
-// InputProps class
 class InputProps {
   bool? beautify;
   InputData? entityMap;
   String? attrKey;
   String? contentKey;
   DeclarationData? declaration;
-  TypeHandler typeHandler;
+  TypeHandler? typeHandler;
+  bool selfClosing;
 
   InputProps({
     this.beautify,
@@ -37,19 +31,20 @@ class InputProps {
     this.attrKey,
     this.contentKey,
     this.declaration,
-    required this.typeHandler,
+    this.typeHandler,
+    required this.selfClosing,
   });
 }
 
-// TagProps class
 class TagProps {
   String name;
   dynamic attributes;
   int level;
   bool hasChidTags;
   dynamic content;
-  String Function(String) setEntities;
   bool beautify;
+  SetEntities setEntities;
+  bool selfClosing;
 
   TagProps({
     required this.name,
@@ -57,10 +52,8 @@ class TagProps {
     required this.level,
     required this.hasChidTags,
     required this.content,
-    required this.setEntities,
     required this.beautify,
+    required this.setEntities,
+    required this.selfClosing,
   });
 }
-
-// TypeHandler typedef - a function that takes any value and returns a list [bool, dynamic]
-typedef TypeHandler = List<dynamic> Function(dynamic data);
